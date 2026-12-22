@@ -1,0 +1,74 @@
+# Validation notes (CalculiX 2.24 vs Abaqus 2022)
+
+All models are C3D10 quadratic tetrahedra. ccx runs used `ccx_i4_static.exe` (2.24
+Windows package). Values are in MPa unless noted.
+
+## 1. Static — agreement to ~0.01 %
+
+**AXNCFRP** (tube end under axial tension, 79,785 C3D10, 133,342 nodes, no tie)
+
+| quantity | Abaqus | CalculiX |
+|---|---|---|
+| max principal stress | 132.3 | 132.25 |
+| p99.9 principal stress | 124.0 | 124.00 |
+| Umax | 0.4623 mm | 0.46266 mm |
+
+**BUCK_MCER** (14,705 C3D10, 25,128 nodes, 1 MPa external pressure, ENDFIX encastre)
+
+| quantity | Abaqus | CalculiX |
+|---|---|---|
+| max principal max | 350.290 | 350.272 |
+| p99.9 | 259.360 | 259.367 |
+| min principal p0.1 | −301.480 | −301.464 |
+| Umax | 3.25656 mm | 3.25656 mm |
+
+Same model refined with tetgen (88,170 C3D10, 150,934 nodes): max / p99.9 / p0.1min
+Abaqus 378.266 / 275.900 / −316.057, ccx 378.252 / 275.886 / −316.082.
+
+## 2. Buckling — difference explained by pressure load stiffness
+
+BUCK_MCER buckling factors:
+
+| | coarse (14,705) | refined (88,170) |
+|---|---|---|
+| Abaqus mode 1 | 93.845 | 94.641 |
+| ccx mode 1 | 73.585 | 73.671 |
+
+Both converge with refinement; the gap stays at ≈22 % for mode 1 (5–8 % for modes 2–4).
+
+**Cause**: with the pressure replaced by statically equivalent nodal forces
+(`pressure2cload.py`) in *both* solvers:
+
+| load applied as | Abaqus | CalculiX |
+|---|---|---|
+| `*DSLOAD P` | 93.845 | 73.585 |
+| equivalent `*CLOAD` | 73.830 | 73.629 |
+
+Abaqus `*BUCKLE` includes load stiffness (follower-pressure) terms, CalculiX does not.
+So ccx buckling results for pressure-loaded structures are conservative (~20 %).
+
+Checks done: mesh quality of the original mesh is good (mean-ratio median 0.877,
+aspect ratio median 1.5, max 7); static solution is identical on the same mesh.
+
+## 3. Benchmarks
+
+**Simply supported square plate** (200×200×5 mm, E=370 000, ν=0.22, 57,600 C3D10,
+uniaxial compression, w=0 on all edge nodes): ccx 941.12, Abaqus 944.03 (0.3 %).
+Kirchhoff thin-plate reference σcr = 4π²D/(b²t) = 799.5 MPa; both FE values are ~18 %
+higher because the discrete edge support is rotationally stiffer than ideal simple
+support. The two solvers agree on the same model.
+
+**Structured quarter-annulus shell** (r 39–65, θ 0–90°, L 344 mm, 12,960 C3D10,
+encastre x=0, 1 MPa outside): ccx 277.39, Abaqus 423.57 — but Abaqus also returned
+negative eigenvalues; the reconstructed geometry/BC was not fully equivalent to the
+original model, so this comparison is inconclusive.
+
+## 4. Contact (open point)
+
+A contact (`*CONTACT PAIR`, surface-to-surface, linear pressure–overclosure 1e5)
+variant of an assembly with two tie interfaces ran cleanly and produced
+`CONTACT` datasets (CPRESS max 41.3 MPa, COPEN min −4.1e−4 mm), but its stresses were
+about an order of magnitude lower than the reference values from the report
+(ceramic p0.1 −26.4 vs −251.2 MPa, Umax 0.0085 vs 0.073 mm). The cause was not
+identified (suspected model-version mismatch of the reference numbers); **the contact
+model is not validated**.
