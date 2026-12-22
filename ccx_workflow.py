@@ -200,22 +200,41 @@ def _has_trvec(text):
     return False
 
 
-def prepare_from_abq(orig, out_path):
-    """Abaqus 原始 .inp → ccx 可跑的 .inp:
-       abq2ccx (扁平化) → 若含 *DSLOAD TRVEC 则 trvec2cload → 若含 *CONTACT PAIR 则注入 *CONTACT FILE
-       中间文件: <stem>_raw.inp
+def prepare_from_abq(orig, out_path, converter='auto'):
+    """Abaqus 原始 .inp → ccx 可跑的 .inp
+
+    converter:
+      'abq2ccx' : 用 PyPI 的 abq2ccx 包 (python -m abq2ccx; 需 pip install abq2ccx)
+      'local'   : 用本仓库的 abq2ccx.py (+ 需要时 trvec2cload.py)
+      'auto'    : 装了 abq2ccx 包就用它, 否则退回 local
+    之后若含 *CONTACT PAIR 会注入 *CONTACT FILE (见 ensure_contact_output)。
     """
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    import importlib.util
+    use_ext = converter == 'abq2ccx' or (converter == 'auto' and importlib.util.find_spec('abq2ccx') is not None)
+    if use_ext:
+        r = subprocess.run([sys.executable, '-m', 'abq2ccx', orig, out_path],
+                           capture_output=True, text=True, encoding='utf-8', errors='ignore')
+        if r.returncode != 0:
+            raise SystemExit('  [prepare] abq2ccx 失败:\n%s' % ((r.stderr or r.stdout or '')[-600:]))
+        print('  [prepare] abq2ccx (PyPI) → %s' % os.path.basename(out_path))
+        text = open(out_path, encoding='utf-8', errors='ignore').read()
+        if _has_trvec(text):          # 一般不会：abq2ccx 已经把 TRVEC 转成 *CLOAD
+            tmp = out_path + '.tmp'
+            _run_script('trvec2cload.py', out_path, tmp)
+            os.replace(tmp, out_path)
+            print('  [prepare] TRVEC→CLOAD (fallback)')
+        return
     raw = out_path[:-4] + '_raw.inp'
     _run_script('abq2ccx.py', orig, raw)
     text = open(raw, encoding='utf-8', errors='ignore').read()
     if _has_trvec(text):
         _run_script('trvec2cload.py', raw, out_path)
-        print('  [prepare] abq2ccx → %s ; TRVEC→CLOAD → %s' % (os.path.basename(raw), os.path.basename(out_path)))
+        print('  [prepare] abq2ccx(local) → %s ; TRVEC→CLOAD → %s' % (os.path.basename(raw), os.path.basename(out_path)))
     else:
         with open(out_path, 'w', encoding='utf-8') as f:
             f.write(text)
-        print('  [prepare] abq2ccx → %s' % os.path.basename(out_path))
+        print('  [prepare] abq2ccx(local) → %s' % os.path.basename(out_path))
 
 
 def ensure_contact_output(path):
@@ -249,6 +268,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('inp', help='ccx 输入 .inp（或配合 --from-abq 时的输出路径）')
     ap.add_argument('--from-abq', metavar='ORIG.inp', help='Abaqus 原始输入: 自动转换(abq2ccx+TRVEC+接触输出)后再跑')
+    ap.add_argument('--converter', choices=('auto', 'abq2ccx', 'local'), default='auto',
+                    help='--from-abq 用哪个转换器: abq2ccx = PyPI 包(推荐), local = 本仓库脚本, auto = 有则用 PyPI')
     ap.add_argument('--no-run', action='store_true')
     ap.add_argument('--derive', action='store_true')
     ap.add_argument('--shot', nargs='+', default=[], metavar='DS,E  (DS 可写数据集名，如 MPRI:1)')
@@ -262,7 +283,7 @@ def main():
 
     print('== %s ==' % job)
     if a.from_abq:
-        prepare_from_abq(os.path.abspath(a.from_abq), inp)
+        prepare_from_abq(os.path.abspath(a.from_abq), inp, a.converter)
     if os.path.exists(inp) and ensure_contact_output(inp):
         print('  [prepare] 注入 *CONTACT FILE (CDIS, CSTRESS)')
 

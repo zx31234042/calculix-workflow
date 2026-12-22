@@ -72,3 +72,15 @@ about an order of magnitude lower than the reference values from the report
 (ceramic p0.1 −26.4 vs −251.2 MPa, Umax 0.0085 vs 0.073 mm). The cause was not
 identified (suspected model-version mismatch of the reference numbers); **the contact
 model is not validated**.
+
+## 5. Interoperability checks (external tools)
+
+* **abq2ccx 1.8.1** (PyPI) on the AXNCFRP deck: 133 342 nodes / 79 785 C3D10 converted
+  with 0 warnings, 7 notes (TRVEC→*CLOAD, OUTPUT→NODE FILE/EL PRINT mappings). ccx run
+  exit 0, Umax 0.46233 mm vs 0.46266 mm with the repo's local converter (Abaqus 0.4623).
+  The abq2ccx output requests give frd datasets DISP, STRESS, TOSTRAIN, FORC, ERROR
+  (no integration-point `*EL PRINT S`, so the percentile statistics in §1 need the
+  output requests of the local conversion).
+* **ccx2paraview** on that frd → `AXNC.vtu` (37.7 MB) with point fields
+  `S_Mises`, `S_Principal` (4 comp), `E_Mises`, `E_Principal`, `U`, `RF`, `ERROR`
+  (vtk 9.3.1 required; vtk 9.7.3 gave a DLL load error in this environment).

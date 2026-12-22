@@ -71,6 +71,34 @@ python ccx_workflow.py JOB.inp [--from-abq ORIG.inp] [--no-run] [--derive]
 See [VALIDATION.md](VALIDATION.md) for the numbers (static agreement ~0.01 %,
 buckling difference explained by load stiffness, plate/ring benchmarks).
 
+## Related projects (and credits)
+
+Thanks to the following projects — they do parts of this job far better than the
+small scripts here, and they are what this repo recommends for real use:
+
+- **[sandervdbroek/abq2ccx](https://github.com/sandervdbroek/abq2ccx)** — a much more
+  complete Abaqus → CalculiX converter (single file, dependency-free, PyPI `abq2ccx`,
+  validated against NAFEMS benchmarks and a 1022-deck corpus, handles mesh generation,
+  assemblies, constraints, `*TIE`, traction→nodal loads, …).
+  `--from-abq` now uses it by default when installed (`pip install abq2ccx`,
+  `--converter abq2ccx|local|auto`); the repo's `abq2ccx.py` stays as a minimal local
+  fallback.  Test on the AXNCFRP deck (133 342 nodes / 79 785 C3D10): converted with
+  abq2ccx 1.8.1 (0 warnings) → ccx exit 0, Umax 0.46233 mm (local converter 0.46266,
+  Abaqus 0.4623).
+- **[calculix/ccx2paraview](https://github.com/calculix/ccx2paraview)** — `.frd` → vtk/vtu
+  with von Mises **and principal stress** fields for ParaView (`S_Mises`, `S_Principal`,
+  `E_*`, `U`, `RF` verified). `pip install ccx2paraview vtk` then
+  `python -m ccx2paraview JOB.frd vtu`. Recommended for contour plots (cgx has no
+  stress invariants, hence the MPRI/VONM dataset trick in this repo).
+- **[PrePoMax/PrePoMax](https://github.com/PrePoMax/PrePoMax)** — GUI pre/post processor
+  for CalculiX.
+- **[calculix/CalculiX-Examples](https://github.com/calculix/CalculiX-Examples)** — cgx/ccx
+  examples (useful reference for cgx scripting).
+- **[Dhondtguido/CalculiX](https://github.com/Dhondtguido/CalculiX)** — the solver source.
+
+`ccx_workflow.py --from-abq` 默认用 PyPI 的 `abq2ccx`（装了的话）；`abq2ccx.py` /
+`trvec2cload.py` 作为本地后备保留。云图建议用 `ccx2paraview` 输出 vtu 后用 ParaView 看。
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
