@@ -106,3 +106,30 @@ model is not validated**.
 * **ccx2paraview** on that frd → `AXNC.vtu` (37.7 MB) with point fields
   `S_Mises`, `S_Principal` (4 comp), `E_Mises`, `E_Principal`, `U`, `RF`, `ERROR`
   (vtk 9.3.1 required; vtk 9.7.3 gave a DLL load error in this environment).
+
+## 6. PrePoMax path — SNMCER magnetic-field sensor (2026-12-24)
+
+A 1/4 model of the magnetic-field sensor (SNMCER: x −10…354, r 39…65; ceramic shell
++ two TC4 end caps; 15.23 MPa; see `prepomax/PREPOMAX_WORKFLOW.md`) was built in
+PrePoMax v3.0.0 and solved with ccx via the exported deck. Reference: report Table 24.
+
+**4 mm mesh** (13,976 C3D20/C3D15, 61,565 nodes), nodal statistics:
+Umax 0.05031 mm (ref 0.0486); shell p99.9 22.75 MPa (22.3); shell p0.1 −202.4 MPa
+(−185.0); shell max 38.94 (53.1); cap max 53.58 / 61.37 (81.10).
+Integration-point statistics: shell p0.1 −151.6, p99.9 14.49, max 23.45; caps 56.31 /
+62.70 MPa.
+
+Caveats:
+
+* The 4 mm Tie has 1,244 "no tied MPC" nodes (partial connection) → softer interface.
+  Its max Mises (214.24 MPa, node 9, r=40, x≈317) lies on the Tie interface and is an
+  interface artefact. The 3 mm conforming compound model (shared nodes, no Tie) gives
+  nodal Mises max 98.37 MPa at x=16.8, r=47.2 — do not quote 214 MPa as a real stress.
+* The 3 mm compound model gives Umax 0.04198 mm and IP p0.1 −115.3 MPa — uniformly
+  lower than the 4 mm tie model. The 4 mm numbers are the accepted comparison.
+* PrePoMax Results API verified: `DISP.get_extremes('ALL')` → 0.05030631 mm at node
+  14274; `STRESS.get_extremes('MISES')` → 214.2424 MPa at node 9 — same as our own
+  frd parsing. Fields are on `steps.first().increments.last().fields` (the Result-obj
+  `field_outputs` is empty). Set `pmx.view.undeformed_model = None` before a
+  screenshot (its default `WireframeBody` overlay looks like a stray wireframe at a
+  400× deformation scale).

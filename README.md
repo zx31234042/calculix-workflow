@@ -83,6 +83,36 @@ python ccx_workflow.py JOB.inp [--from-abq ORIG.inp] [--no-run] [--derive]
   integration-point values from `.dat`.
 - `cgx_shot.ps1` must be run with `-ExecutionPolicy Bypass`; keep it saved as UTF-8 **with BOM**.
 
+## PrePoMax path: automation and visual post-processing
+
+[prepomax/PREPOMAX_WORKFLOW.md](prepomax/PREPOMAX_WORKFLOW.md) documents a second
+route: the same verification problem built in PrePoMax v3.0.0 (magnetic-field sensor
+SNMCER: 1/4 model, ceramic shell + two TC4 caps, 15.23 MPa, x −10…354, r 39…65).
+Its helpers are in `prepomax/` (they still contain local absolute paths — adjust).
+
+- Model: STEP → 3 parts → Al2O3 / TC4 → y=0 U2=0, z=0 U3=0, x=354 fixed → 15.23 MPa
+  on the outer surfaces (caps fully; shell outer cylinder r=47, area 46,952 mm² in
+  total) → search-contact-pair Tie → quadratic C3D20/C3D15 mesh.
+- 4 mm mesh (13,976 elements, 61,565 nodes), nodal statistics vs report Table 24:
+  Umax 0.05031 mm (0.0486), shell p99.9 22.75 (22.3), p0.1 −202.4 (−185.0) MPa;
+  IP: −151.6 / 14.49 MPa. (4 mm elements here are C3D20/C3D15 from Gmsh, not C3D10.)
+- **Official PrePoMax 3.0 automation**: Tools → Automation Server (local MCP at
+  `http://127.0.0.1:8756/mcp`, access token), `pmx` Python API via `run_python`,
+  a full session journal (`get_history(include_journal=True)` → 65-command Python
+  source) and headless replay `PrePoMax.com --script job.py -g No -x Yes -w <dir>`.
+  `prepomax_clean_rebuild.py` rebuilds the 3 mm compound mesh from the STEP headlessly
+  — byte-identical to the GUI export except the random `Hash:` header line.
+  **The work directory must be ASCII-only** (Gmsh fails on a Chinese path).
+- **Results post-processing** is verified: `pmx.results.open(frd)` →
+  `steps.first().increments.last().fields` → `Field.get_extremes('ALL' | 'MISES')`;
+  `DISP` max 0.05030631 mm @ node 14274 and `MISES` 214.2424 MPa @ node 9 agree with
+  our own frd parsing. Contours: `pmx.view.set_result_field('STRESS','MISES')`,
+  MCP `screenshot` → PNG. `view.undeformed_model` defaults to `WireframeBody` — at a
+  400× deformation scale it produces a confusing offset wireframe; set it to `None`.
+- Caution: the 4 mm Tie has 1,244 "no tied MPC" nodes, and its 214 MPa Mises peak sits
+  on the Tie interface (node 9, r=40, x≈317) — an interface artefact (the 3 mm
+  conforming compound model: nodal Mises max 98.37 MPa at x=16.8, r=47.2).
+
 ## Validation summary
 
 See [VALIDATION.md](VALIDATION.md) for the numbers (static agreement ~0.01 %;
