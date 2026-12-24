@@ -47,14 +47,31 @@ python ccx_workflow.py JOB.inp [--from-abq ORIG.inp] [--no-run] [--derive]
 
 ## Notes and known limitations
 
-- **Buckling / pressure load stiffness.** For pressure-loaded shells CalculiX `*BUCKLE`
-  does *not* include the follower-load (load stiffness) contribution that Abaqus includes:
-  on a ceramic shell model the first eigenvalue was 73.6 MPa in ccx vs 93.8 MPa in Abaqus;
-  replacing the pressure by statically equivalent nodal forces in **both** solvers gave
-  ≈73.6–73.8 MPa, confirming the cause. ccx values are therefore conservative by ~20 %.
-- **`*BUCKLE` parameters differ between solvers.** Abaqus needed `4, , 24, 120` to
-  converge on one model; ccx with that line exits 0 but produces no output. ccx used
-  `4, , 16, 30`. Do not reuse the same buckle data line for both.
+- **Buckling / pressure load stiffness** (confirmed by the abq2ccx maintainer, issue #78).
+  CalculiX `*BUCKLE` uses only the stress stiffness and has no input that adds the load
+  stiffness of follower loads; Abaqus `*BUCKLE` adds it. On our quarter-arch model the
+  first factor was 73.6 MPa in ccx vs 93.8 MPa in Abaqus, and replacing the pressure by
+  statically equivalent nodal forces in **both** solvers gave ≈73.6–73.8 MPa, which
+  isolates the cause.
+  **Do not conclude that ccx is conservative — the sign depends on the model.** For a
+  closed ring under external pressure ccx gives 4 EI/R³ (load direction kept) while the
+  correct pressure value is 3 EI/R³: ccx is a third too *high*. Also, for a panel
+  clamped at one end and free at the other neither program's factor should be trusted
+  (load stiffness at a free loaded edge is non-symmetric; Abaqus keeps only the
+  symmetric part and warns). A thin quarter arch held like that has no in-plane buckling
+  load at all — under pressure it bends steadily from the start. A meaningful ccx check
+  of pressure buckling is a slightly imperfect model loaded past the factor in an
+  NLGEOM `*STATIC` step (there ccx's pressure follows the surface; on the ring this
+  gives 2.99 EI/R³).
+- **`*BUCKLE` data line: ccx reads it differently from Abaqus.** abq2ccx used to pass
+  Abaqus' number-of-vectors and iterations fields through; ccx reads other things in
+  these fields and some values give wrong factors or factors of 0 with exit 0 (the
+  maintainer will stop passing them on and write a tighter accuracy for ccx's own
+  solver instead). Reproduced on our ring benchmark (Windows ccx 2.24): `4, , 24, 120`
+  leaves mode 1 unchanged (277.387) but changes modes 3/4 (390.95 / 414.72 vs
+  415.86 / 445.91 with `4, , 16, 30`). An earlier "exit 0, no output" observation
+  could **not** be reproduced — the same deck now prints all four factors; this is
+  reported in issue #78.
 - **`*TIE`** from the Abaqus model did not survive conversion: node-to-surface
   tolerances of 1 mm introduced non-positive Jacobians, and small tolerances tied only a
   fraction of nodes. The workaround tried was `*CONTACT PAIR` (surface to surface).
@@ -68,8 +85,9 @@ python ccx_workflow.py JOB.inp [--from-abq ORIG.inp] [--no-run] [--derive]
 
 ## Validation summary
 
-See [VALIDATION.md](VALIDATION.md) for the numbers (static agreement ~0.01 %,
-buckling difference explained by load stiffness, plate/ring benchmarks).
+See [VALIDATION.md](VALIDATION.md) for the numbers (static agreement ~0.01 %;
+buckling difference explained by load stiffness, with the conservativeness correction
+from issue #78; plate/ring benchmarks).
 
 ## Related projects (and credits)
 

@@ -45,7 +45,29 @@ Both converge with refinement; the gap stays at ≈22 % for mode 1 (5–8 % for 
 | equivalent `*CLOAD` | 73.830 | 73.629 |
 
 Abaqus `*BUCKLE` includes load stiffness (follower-pressure) terms, CalculiX does not.
-So ccx buckling results for pressure-loaded structures are conservative (~20 %).
+
+**Maintainer feedback on issue #78 (corrects an earlier claim here).** The maintainer
+confirmed on ccx 2.23/2.24 that `*BUCKLE` uses only the stress stiffness and that ccx has
+no input to add load stiffness. But ccx is **not** generally conservative: for a closed
+ring under external pressure ccx gives 4 EI/R³ (load direction kept) while the correct
+pressure value is 3 EI/R³ — ccx is a third too high. For a panel clamped at one end and
+free at the other the factor of neither program should be trusted (load stiffness at a
+free loaded edge is non-symmetric; Abaqus keeps only the symmetric part and warns); a
+thin quarter arch held like that has no in-plane buckling load at all and simply bends
+under pressure from the start. So the 73.6 vs 93.8 comparison above should **not** be
+read as a safety margin. A meaningful ccx check of pressure buckling is a slightly
+imperfect model loaded past the factor in an NLGEOM `*STATIC` step — there ccx's
+pressure does follow the surface (on a ring this gives 2.99 EI/R³).
+
+**`*BUCKLE` data line.** The maintainer also confirmed that abq2ccx used to pass
+Abaqus' number-of-vectors/iterations through, while ccx reads other things in those
+fields; some values give wrong factors or factors of 0 with exit 0 (a later abq2ccx
+stops passing them on and writes a tighter accuracy for ccx's own solver). Reproduced
+on our structured ring benchmark (Windows ccx 2.24): `4, , 24, 120` leaves mode 1 at
+277.387 but gives modes 2–4 = 379.526 / 390.951 / 414.718 versus 379.535 / 415.862 /
+445.911 for `4, , 16, 30`. The earlier "exit 0, no output" observation did **not**
+reproduce — the same deck now prints all four factors (saved stdout in
+`tools/ccx/run_ring/RING_24120.stdout.txt`); reported in issue #78.
 
 Checks done: mesh quality of the original mesh is good (mean-ratio median 0.877,
 aspect ratio median 1.5, max 7); static solution is identical on the same mesh.
